@@ -1,4 +1,3 @@
-
 name: Build APK
 on: [push, workflow_dispatch]
 jobs:
@@ -9,21 +8,28 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v3
-        with: { gradle-version: 8.7 }
-      - name: Find project (zip or normal files)
+        with: { gradle-version: 8.7, cache-disabled: true }
+      - name: Find project
         run: |
-          echo "Repo files:"; ls -la
           mkdir -p /tmp/proj
           shopt -s nullglob
           for z in *.zip; do echo "Unzipping $z"; unzip -oq "$z" -d /tmp/proj; done
-          S=$(find /tmp/proj "$GITHUB_WORKSPACE" -name settings.gradle.kts -not -path "*/node_modules/*" | head -1)
-          if [ -z "$S" ]; then echo "ERROR: project not found. Upload MeCalling.zip to the repo root first, then re-run."; exit 1; fi
+          S=$(find /tmp/proj "$GITHUB_WORKSPACE" -name settings.gradle.kts | head -1)
+          if [ -z "$S" ]; then echo "ERROR: project not found. Upload MeCalling.zip first."; exit 1; fi
           echo "D=$(dirname "$S")" >> "$GITHUB_ENV"
       - name: Build
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
           cd "$D"
-          gradle assembleDebug --no-daemon --stacktrace
+          set +e
+          gradle assembleDebug --no-daemon --console=plain > build.log 2>&1
+          code=$?
+          set -e
+          if [ $code -ne 0 ]; then
+            { echo "## Build errors"; echo '```'; grep -E "^e: |error:|What went wrong" -A3 build.log | head -60; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            tail -40 build.log
+            exit 1
+          fi
           mkdir -p "$GITHUB_WORKSPACE/out"
           cp app/build/outputs/apk/debug/*.apk "$GITHUB_WORKSPACE/out/ME-CALLING.apk"
       - uses: actions/upload-artifact@v4
