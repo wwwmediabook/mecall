@@ -3,6 +3,8 @@ on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -33,4 +35,9 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/out"
           cp app/build/outputs/apk/debug/*.apk "$GITHUB_WORKSPACE/out/ME-CALLING.apk"
       - uses: actions/upload-artifact@v4
-        with: { name: ME-CALLING-APK, path: out/ME-CALLING.apk }
+        with: { name: ME-CALLING-APK, path: out/ME-CALLING.apk, compression-level: 0 }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: ME CALLING build ${{ github.run_number }}
+          files: out/ME-CALLING.apk
